@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VYRAL Free</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui;max-width:640px;margin:auto;padding:16px}input:not([type=checkbox]),textarea,select,button{width:100%;box-sizing:border-box;font:inherit;padding:10px;margin:4px 0 12px}label.c{margin-right:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere}iframe{width:100%;border:0;height:60px}</style></head><body>
+<h1>VYRAL Free</h1>
+<input id="key" type="password" placeholder="Apni Gemini API key">
+<input id="model" value="gemini-3.8-flash" aria-label="Model">
+<input id="yt" type="password" placeholder="YouTube Data API key (optional)">
+<input id="q" placeholder="Main keyword, jaise: bridal makeup lahore">
+<input id="mine" placeholder="Aap ka YouTube handle, jaise @mystudio">
+<div id="pf"></div>
+<input id="file" type="file" accept="video/*"><small>Video 14 MB tak (chhoti copy export karein)</small>
+<textarea id="info" rows="4" placeholder="Video, audience, shehar ki detail"></textarea>
+<textarea id="hist" rows="3" placeholder="Pichhli videos: title | views | watch time"></textarea>
+<select id="lang"><option>Roman Urdu</option><option>English</option><option>Urdu</option></select>
+<label class="c"><input type="checkbox" id="web"> Trends, competitors aur algorithm updates search karo</label>
+<button id="go">Content likho</button><p id="msg"></p><div id="out"></div>
+<script>
+const $=i=>document.getElementById(i);
+for(const p of ["YouTube","Instagram","TikTok","Facebook"])$("pf").insertAdjacentHTML("beforeend",`<label class="c"><input type="checkbox" value="${p}" checked> ${p}</label>`);
+for(const i of ["key","hist","model","yt","q","mine"]){try{$(i).value=localStorage.getItem("vy_"+i)||$(i).value}catch(e){}$(i).onchange=()=>{try{localStorage.setItem("vy_"+i,$(i).value)}catch(e){}}}
+async function ask(model,parts,extra){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":$("key").value.trim()},body:JSON.stringify({contents:[{parts}],...extra})});
+const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);const c=j.candidates?.[0];if(!c?.content)throw Error("Jawab khali aaya");return{text:c.content.parts.map(x=>x.text||"").join(""),g:c.groundingMetadata}}
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(f)});
+async function yt(path,q){const r=await fetch(`https://www.googleapis.com/youtube/v3/${path}?`+new URLSearchParams({...q,key:$("yt").value.trim()}));const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j.items}
+async function rivals(){const found=await yt("search",{part:"id",type:"video",order:"viewCount",maxResults:10,q:$("q").value,publishedAfter:new Date(Date.now()-90*864e5).toISOString()});if(!found.length)return"";
+const v=await yt("videos",{part:"snippet,statistics",id:found.map(x=>x.id.videoId).join()});return v.map(x=>`${x.snippet.title} | ${x.snippet.channelTitle} | ${x.statistics.viewCount||"?"} views | ${x.snippet.publishedAt.slice(0,10)}`).join("\n")}
+async function own(){const c=await yt("channels",{part:"contentDetails",forHandle:$("mine").value.trim()});if(!c?.length)throw Error("Channel nahi mila");
+const u=await yt("playlistItems",{part:"contentDetails",playlistId:c[0].contentDetails.relatedPlaylists.uploads,maxResults:15});if(!u?.length)return"";
+const v=await yt("videos",{part:"snippet,statistics",id:u.map(x=>x.contentDetails.videoId).join()});return v.map(x=>`${x.snippet.title} | ${x.statistics.viewCount||"?"} views | ${x.statistics.likeCount||"?"} likes | ${x.snippet.publishedAt.slice(0,10)}`).join("\n")}
+function show(title,text){const h=document.createElement("h2"),p=document.createElement("pre");h.textContent=title;p.textContent=text;$("out").append(h,p)}
+$("go").onclick=async()=>{const f=$("file").files[0],pl=[...document.querySelectorAll("#pf input:checked")].map(x=>x.value);
+if(!$("key").value||!pl.length||(!f&&!$("info").value.trim())){$("msg").textContent="Key, platform, aur video ya detail zaroori hai.";return}
+if(f&&f.size>14e6){$("msg").textContent="Video 14 MB se badi hai.";return}
+$("go").disabled=true;$("out").textContent="";$("msg").textContent="Kaam ho raha hai...";
+try{let research="",g,top="";
+if($("yt").value&&$("q").value){try{top=await rivals();if(top)show("YouTube: pichhle 90 din ki top videos (asal data)",top)}catch(e){show("YouTube data nahi mila",e.message)}}
+let me="";if($("yt").value&&$("mine").value){try{me=await own();if(me)show("Aap ke channel ki recent videos",me)}catch(e){show("Channel data nahi mila",e.message)}}
+if($("web").checked){try{const s=await ask("gemini-2.5-flash-lite",[{text:`Search current trends, popular competitor content and recent official algorithm updates (with dates) on ${pl} for: ${$("info").value||"general short video"}. Report only what you find.`}],{tools:[{google_search:{}}]});research=s.text;g=s.g}catch(e){show("Search nahi chali",e.message)}}
+const parts=[{text:`You are an experienced human social media editor. Platforms: ${pl}. Language: ${$("lang").value}. Use only facts from the video and details. No hype, no AI-sounding phrases. For each platform write separately: 3 titles, main and related keywords, caption/description, hashtags, hook, cover text, one fix to improve reach, and a reach plan. Never promise virality.
+DETAILS: ${$("info").value}
+PAST RESULTS: ${$("hist").value}
+MY RECENT YOUTUBE VIDEOS (say what worked and what to change): ${me||"none"}
+RESEARCH: ${research||"none"}
+MAIN KEYWORD: ${$("q").value||"none"}
+TOP YOUTUBE VIDEOS (learn patterns, do not copy titles): ${top||"none"}
+Plain text, no markdown symbols.`}];
+if(f)parts.unshift({inline_data:{mime_type:f.type||"video/mp4",data:await b64(f)}});
+show("Content",(await ask($("model").value.trim(),parts)).text);
+if(research){show("Research",research);for(const c of g?.groundingChunks||[]){if(!/^https:/.test(c.web?.uri))continue;const a=document.createElement("a");a.href=c.web.uri;a.textContent=c.web.title||"source";a.target="_blank";$("out").append(a,document.createElement("br"))}
+if(g?.searchEntryPoint){const i=document.createElement("iframe");i.sandbox="allow-popups";i.srcdoc=g.searchEntryPoint.renderedContent;$("out").append(i)}}
+$("msg").textContent="Tayyar."}catch(e){$("msg").textContent="Error: "+e.message}finally{$("go").disabled=false}};
+</script></body></html>
